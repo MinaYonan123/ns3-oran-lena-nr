@@ -6,7 +6,7 @@
 
 #include "bandwidth-part-gnb.h"
 #include "bwp-manager-gnb.h"
-#include "encode_e2apv1.hpp"
+#include <e2sim/encode_e2apv1.hpp>
 #include "nr-gnb-component-carrier-manager.h"
 #include "nr-gnb-mac.h"
 #include "nr-gnb-phy.h"
@@ -32,7 +32,7 @@
 #include <sstream>
 #include <sys/time.h>
 #include <vector>
-#include "encode_e2apv1.hpp"
+#include <e2sim/encode_e2apv1.hpp>
 #include "ns3/Lena-indication-message-helper.h"
 #include "ns3/nr-kpi-collector.h"
 #include "ns3/kpm-function-description.h"
