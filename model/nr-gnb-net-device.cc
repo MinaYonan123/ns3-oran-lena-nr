@@ -6,7 +6,7 @@
 
 #include "bandwidth-part-gnb.h"
 #include "bwp-manager-gnb.h"
-#include "encode_e2apv1.hpp"
+#include <e2sim/encode_e2apv1.hpp>
 #include "nr-gnb-component-carrier-manager.h"
 #include "nr-gnb-mac.h"
 #include "nr-gnb-phy.h"
@@ -32,7 +32,7 @@
 #include <sstream>
 #include <sys/time.h>
 #include <vector>
-#include "encode_e2apv1.hpp"
+#include <e2sim/encode_e2apv1.hpp>
 #include "ns3/Lena-indication-message-helper.h"
 #include "ns3/nr-kpi-collector.h"
 #include "ns3/kpm-function-description.h"
@@ -188,6 +188,7 @@ NrGnbNetDevice::NrGnbNetDevice()
     m_NewportsOn(0),
     m_NewportsOff(0),
     m_hasValidSubscription(false),
+    m_kpmSubscriptionPending(false),
     m_checkPeriod(MilliSeconds(100)),
     m_currentPowerWatts(0.0),
     m_xAppActive(false),
@@ -298,13 +299,16 @@ NrGnbNetDevice::KpmSubscriptionCallback(E2AP_PDU_t* sub_req_pdu)
             // Clear PRB history at subscription start
             //m_prbHistory.clear();
 
-            // Start periodic PRB checking
+            // Start periodic PRB checking. This callback runs on the
+            // E2-agent thread; ns-3 Simulator calls must happen on the
+            // simulation thread only, so hand the request over via a flag.
+            // The main-thread BuildGUICuUp event schedules the first
+            // CheckReportingFlag (which then self-reschedules).
             if (!m_stopSendingMessages)
             {
-              Simulator::ScheduleWithContext(1, m_checkPeriod,
-                  &NrGnbNetDevice::CheckReportingFlag, this);
+              m_kpmSubscriptionPending.store(true, std::memory_order_release);
 
-              NS_LOG_DEBUG("Started PRB monitoring with period " <<
+              NS_LOG_DEBUG("KPM subscription pending; main thread will start PRB monitoring with period " <<
                           m_checkPeriod.GetMilliSeconds() << "ms");
             }
           }
@@ -800,6 +804,15 @@ NrGnbNetDevice::BuildRicIndicationMessageCuUp(std::string plmId)
 void
 NrGnbNetDevice::BuildGUICuUp ()
 {
+  // Cross-thread handoff for the KPM subscription (see
+  // KpmSubscriptionCallback): schedule the first CheckReportingFlag from
+  // the simulation thread.
+  if (m_kpmSubscriptionPending.exchange(false, std::memory_order_acquire))
+  {
+    NS_LOG_DEBUG("Starting KPM reporting: scheduling first CheckReportingFlag");
+    Simulator::Schedule (m_checkPeriod, &NrGnbNetDevice::CheckReportingFlag, this);
+  }
+
   // --- Standalone PHY KPI log output (works without FlexRIC) ---
   // This fires every 100 ms regardless of whether an E2 subscription exists.
   if (m_KpiCollector)
@@ -1243,6 +1256,9 @@ NrGnbNetDevice::CheckReportingFlag()
             threshold = static_cast<int>(std::any_cast<double>(value));
           } else if (value.type() == typeid(bool)) {
             threshold = std::any_cast<bool>(value) ? 1 : 0;
+          } else if (value.type() == typeid(std::string)) {
+            auto s = std::any_cast<std::string>(value);
+            if (!s.empty()) threshold = static_cast<int>(static_cast<unsigned char>(s[0]));
           } else if (value.type() == typeid(unsigned char*)) {
             auto p = std::any_cast<unsigned char*>(value);
             if (p != nullptr) threshold = static_cast<int>(p[0]);
