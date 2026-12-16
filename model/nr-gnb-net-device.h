@@ -11,6 +11,7 @@
 #include <vector>
 #include <functional>
 #include <map>
+#include <atomic>
 
 #include "ns3/traced-callback.h"
 #include "ns3/nr-bearer-stats-calculator.h"
@@ -187,6 +188,7 @@ class NrGnbNetDevice : public NrNetDevice
     double m_e2Periodicity;
     bool m_is_reported = false;
     bool m_hasValidSubscription ;
+    std::atomic<bool> m_kpmSubscriptionPending;  ///< KPM subscription received on the E2-agent thread; applied by the simulation thread
     bool m_sendCuUp;
     std::string m_cuUpFileName;
 
